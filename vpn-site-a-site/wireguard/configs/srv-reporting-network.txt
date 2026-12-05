@@ -1,0 +1,31 @@
+# SRV-REPORTING (N2) - Ubuntu 18.04 server
+# Lab PNETLab existant : WireGuard_OPNsense
+# STATUT: modèle préparé, NON appliqué.
+
+## Adressage LAN proposé
+- Interface: e0 (ou nom réel: ip a)
+- IP: 192.168.10.20/24
+- Gateway: 192.168.10.1
+- DNS: 192.168.10.1 ou 8.8.8.8 selon besoin
+
+## Exemple Netplan (à adapter au nom d'interface réel)
+# /etc/netplan/01-netcfg.yaml
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    ens3:
+      dhcp4: no
+      addresses: [192.168.10.20/24]
+      gateway4: 192.168.10.1
+      nameservers:
+        addresses: [192.168.10.1]
+
+# Appliquer:
+# sudo netplan apply
+# ip a
+# ip route
+
+## Test cible
+Depuis POSTE-CONSULTANT via WireGuard:
+ping -c 4 192.168.10.20

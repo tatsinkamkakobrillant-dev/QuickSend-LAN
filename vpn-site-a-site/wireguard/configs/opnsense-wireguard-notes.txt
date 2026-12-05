@@ -1,0 +1,42 @@
+# OPNsense WireGuard - Notes de configuration (N1: OPNsense-26.7)
+# Lab PNETLab existant : WireGuard_OPNsense
+# STATUT: modèle préparé, NON appliqué.
+
+## Rôle
+- Serveur WireGuard road-warrior
+- WAN: e0 (réseau PNETLab WAN/pnet0)
+- LAN: e1 (réseau PNETLab LAN/bridge)
+
+## Hypothèses d'adressage (à confirmer sur l'équipement)
+- WAN e0 : 192.168.100.1/24
+- LAN e1 : 192.168.10.1/24
+- Tunnel wg0 : 10.10.10.1/24
+- Port écoute : UDP 51820
+
+## Paramètres serveur
+- Name: wg-server
+- ListenPort: 51820
+- TunnelAddress: 10.10.10.1/24
+- PrivateKey/PublicKey: générer dans OPNsense ou importer
+
+## Peer consultant (POSTE-CONSULTANT N3)
+- Name: consultant
+- PublicKey: <CLIENT_PUBLIC_KEY>
+- AllowedIPs: 10.10.10.2/32
+- Endpoint: (vide en road-warrior, ou IP WAN client si fixe)
+- Keepalive: 25
+
+## Firewall (à adapter à la politique)
+- WAN: Pass UDP 51820 destination This Firewall
+- WireGuard interface/group: Pass from 10.10.10.0/24 to 192.168.10.0/24 (ou au moins 192.168.10.20)
+- LAN: autoriser accès sortant normal si nécessaire
+
+## Vérification OPNsense
+- VPN > WireGuard > Status / Dashboard
+- Diagnostics > Ping : 10.10.10.2
+- Firewall > Log Files > Live View (si blocage)
+
+## Attention version
+OPNsense 26.7 peut utiliser une interface WireGuard différente d'anciennes versions.
+Vérifier les menus réels: VPN > WireGuard > Instances/Peers ou Local/Endpoints.
+Ne pas appliquer aveuglément sans vérifier les champs disponibles.

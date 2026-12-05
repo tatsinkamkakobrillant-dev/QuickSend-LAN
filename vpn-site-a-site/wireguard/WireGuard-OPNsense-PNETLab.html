@@ -1,0 +1,216 @@
+<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><style>
+@page{size:A4;margin:16mm} body{font-family:Arial,sans-serif;font-size:10.5pt;line-height:1.4;color:#1a1a1a}
+h1{color:#0b3d62;font-size:20pt;border-bottom:2px solid #0b3d62} h2{color:#0b3d62;font-size:14pt;margin-top:18px} h3{font-size:12pt}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:9.5pt} th,td{border:1px solid #cfd8e3;padding:5px;vertical-align:top} th{background:#eaf2f8}
+pre{background:#f6f8fa;border:1px solid #d0d7de;padding:8px;white-space:pre-wrap;font-size:9pt}
+blockquote{background:#fff8e6;border-left:4px solid #d97706;padding:8px 12px;margin:8px 0}
+.li{margin-left:14px} .sp{height:6px}
+</style></head><body><h1>Documentation WireGuard - Laboratoire PNETLab existant `WireGuard_OPNsense`</h1>
+<div class="sp"></div>
+<p>**Date de pr&#233;paration** : 28/11/2026  </p>
+<p>**Environnement** : PNETLab `http://192.168.159.128` (navigateur int&#233;gr&#233; OpenCode, session active)  </p>
+<p>**Laboratoire** : `WireGuard_OPNsense.unl` (lab existant, session ouverte)  </p>
+<div class="sp"></div>
+<blockquote>**Statut d’ex&#233;cution** : aucune modification destructive effectu&#233;e. Aucune configuration n’a &#233;t&#233; appliqu&#233;e dans PNETLab. Aucun test n’a &#233;t&#233; ex&#233;cut&#233; dans PNETLab. Les &#233;l&#233;ments ci-dessous sont **pr&#233;par&#233;s/non destructifs** et doivent &#234;tre valid&#233;s ou appliqu&#233;s par vous dans les consoles/GUI PNETLab.</blockquote>
+<div class="sp"></div>
+<h2>1. Contexte observ&#233; (non destructif)</h2>
+<div class="sp"></div>
+<h3>1.1 Topologie r&#233;elle relev&#233;e</h3>
+<div class="sp"></div>
+<p>Relev&#233; effectu&#233; via l’API PNETLab du lab en session (`/api/labs/session/topology`) sans modifier la topologie.</p>
+<div class="sp"></div>
+<table>
+<tr><th>ID</th><th>Nom</th><th>Type/template</th><th>Image</th><th>Console</th><th>&#201;tat observ&#233;</th><th>RAM</th><th>Interfaces</th></tr>
+<tr><td>1</td><td>OPNsense</td><td>qemu/opnsense</td><td>`OPNsense-26.7`</td><td>telnet :30040</td><td>arr&#234;t&#233;</td><td>2048 Mo</td><td>`e0` → WAN (pnet0, id 1), `e1` → LAN (bridge, id 2)</td></tr>
+<tr><td>2</td><td>SRV-REPORTING</td><td>qemu/linux</td><td>`linux-ubuntu-18.04-server`</td><td>VNC :30041</td><td>arr&#234;t&#233;</td><td>1024 Mo</td><td>`e0` → LAN (id 2)</td></tr>
+<tr><td>3</td><td>POSTE-CONSULTANT</td><td>qemu/linux</td><td>`linux-ubuntu-18.04-server`</td><td>VNC :30042</td><td>arr&#234;t&#233;</td><td>1024 Mo</td><td>`e0` → WAN (id 1)</td></tr>
+<tr><td>4</td><td>OPNsense</td><td>qemu/opnsense</td><td>`opnsense-25.1`</td><td>VNC :30043</td><td>arr&#234;t&#233;</td><td>4096 Mo</td><td>`e0` non connect&#233;</td></tr>
+<tr><td>5</td><td>Fortinet</td><td>qemu/fortinet</td><td>`fortinet-FGT-v7.0.3build0237`</td><td>telnet :30044</td><td>arr&#234;t&#233;</td><td>1024 Mo</td><td>`port1..port4` non connect&#233;s</td></tr>
+</table>
+<div class="sp"></div>
+<p>R&#233;seaux : `WAN` (id 1, `pnet0/cloud`) ; `LAN` (id 2, `bridge/lan`).</p>
+<div class="sp"></div>
+<h3>1.2 Contrainte respect&#233;e</h3>
+<div class="sp"></div>
+<div class="li">• Le laboratoire `WireGuard_OPNsense` est conserv&#233;.</div>
+<div class="li">• Aucun nœud, lien, nom, image ou param&#232;tre de topologie n’a &#233;t&#233; modifi&#233;.</div>
+<div class="li">• Les nœuds N4/N5 sont laiss&#233;s inchang&#233;s.</div>
+<div class="sp"></div>
+<h2>2. Objectif propos&#233;</h2>
+<div class="sp"></div>
+<p>Mettre en place un VPN **WireGuard en acc&#232;s distant (road-warrior)** avec :</p>
+<div class="sp"></div>
+<div class="li">• **Serveur WireGuard** : N1 `OPNsense` (`OPNsense-26.7`), interface WAN sur `e0`, LAN sur `e1`.</div>
+<div class="li">• **Client WireGuard** : N3 `POSTE-CONSULTANT` (Ubuntu 18.04 server), c&#244;t&#233; WAN, simulant un consultant distant.</div>
+<div class="li">• **Ressource interne &#224; atteindre** : N2 `SRV-REPORTING` sur le LAN.</div>
+<div class="sp"></div>
+<blockquote>Cette conception est une **proposition coh&#233;rente** bas&#233;e sur la topologie existante. Si vous souhaitez un site-&#224;-site (N4/N5) ou un autre adressage, il faudra adapter avant application.</blockquote>
+<div class="sp"></div>
+<h2>3. Plan d’adressage propos&#233;</h2>
+<div class="sp"></div>
+<table>
+<tr><th>&#201;l&#233;ment</th><th>Valeur propos&#233;e</th><th>R&#244;le</th><th>Statut</th></tr>
+<tr><td>R&#233;seau WAN (simulation)</td><td>`192.168.100.0/24`</td><td>R&#233;seau entre OPNsense WAN et consultant</td><td>Hypoth&#232;se &#224; confirmer</td></tr>
+<tr><td>OPNsense N1 - WAN (`e0`)</td><td>`192.168.100.1/24`</td><td>Passerelle WAN / endpoint WireGuard</td><td>Hypoth&#232;se</td></tr>
+<tr><td>POSTE-CONSULTANT N3 - `e0`</td><td>`192.168.100.10/24`</td><td>Client distant</td><td>Hypoth&#232;se</td></tr>
+<tr><td>R&#233;seau LAN</td><td>`192.168.10.0/24`</td><td>R&#233;seau interne</td><td>Hypoth&#232;se</td></tr>
+<tr><td>OPNsense N1 - LAN (`e1`)</td><td>`192.168.10.1/24`</td><td>Passerelle LAN</td><td>Hypoth&#232;se</td></tr>
+<tr><td>SRV-REPORTING N2 - `e0`</td><td>`192.168.10.20/24`</td><td>Serveur interne cible</td><td>Hypoth&#232;se</td></tr>
+<tr><td>R&#233;seau tunnel WireGuard</td><td>`10.10.10.0/24`</td><td>R&#233;seau VPN</td><td>Hypoth&#232;se</td></tr>
+<tr><td>OPNsense wg0</td><td>`10.10.10.1/24`</td><td>IP tunnel serveur</td><td>Hypoth&#232;se</td></tr>
+<tr><td>Consultant wg0</td><td>`10.10.10.2/32`</td><td>IP tunnel client</td><td>Hypoth&#232;se</td></tr>
+<tr><td>Port WireGuard</td><td>`UDP 51820`</td><td>Port d’&#233;coute</td><td>Hypoth&#232;se</td></tr>
+</table>
+<div class="sp"></div>
+<h3>Flux pr&#233;vu</h3>
+<div class="sp"></div>
+<div class="li">• `POSTE-CONSULTANT (10.10.10.2)` → tunnel WireGuard → `OPNsense (10.10.10.1)` → `SRV-REPORTING (192.168.10.20)`.</div>
+<div class="li">• Le trafic autoris&#233; dans AllowedIPs c&#244;t&#233; client : `10.10.10.0/24, 192.168.10.0/24` (tunnel + LAN interne). &#192; restreindre selon besoin.</div>
+<div class="sp"></div>
+<h2>4. Cl&#233;s et configurations pr&#233;par&#233;es (&#224; g&#233;n&#233;rer/appliquer)</h2>
+<div class="sp"></div>
+<p>Les valeurs ci-dessous sont des **mod&#232;les**. Les cl&#233;s r&#233;elles doivent &#234;tre g&#233;n&#233;r&#233;es sur les &#233;quipements ou via `wg genkey` si l’outil est disponible.</p>
+<div class="sp"></div>
+<h3>4.1 Fichiers pr&#233;par&#233;s</h3>
+<div class="sp"></div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/opnsense-wireguard-notes.txt`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/poste-consultant-wg0.conf`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/srv-reporting-network.txt`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/generate-keys.sh`</div>
+<div class="sp"></div>
+<h3>4.2 G&#233;n&#233;ration des cl&#233;s (&#224; ex&#233;cuter sur un Linux avec wireguard-tools, ou sur les nœuds)</h3>
+<div class="sp"></div>
+<pre>
+umask 077
+wg genkey | tee server_private.key | wg pubkey &gt; server_public.key
+wg genkey | tee client_private.key | wg pubkey &gt; client_public.key
+cat server_private.key server_public.key client_private.key client_public.key
+</pre>
+<div class="sp"></div>
+<blockquote>**Blocage** : je ne peux pas ex&#233;cuter ces commandes dans les VMs PNETLab sans acc&#232;s console interactif valid&#233;. Action n&#233;cessaire : ouvrez la console du nœud Linux concern&#233; (ou fournissez-moi un acc&#232;s terminal pilotable) et collez ces commandes, puis transmettez les cl&#233;s publiques/priv&#233;es &#224; ins&#233;rer dans les fichiers.</blockquote>
+<div class="sp"></div>
+<h3>4.3 Mod&#232;le serveur OPNsense (GUI WireGuard)</h3>
+<div class="sp"></div>
+<p>Dans OPNsense (VPN &gt; WireGuard &gt; Local / Instances selon version) :</p>
+<div class="sp"></div>
+<div class="li">• **Local/Server** :</div>
+<p>  - Name : `wg-server`</p>
+<p>  - Public/Private key : g&#233;n&#233;r&#233;es par OPNsense ou import&#233;es</p>
+<p>  - Listen port : `51820`</p>
+<p>  - Tunnel address : `10.10.10.1/24`</p>
+<p>  - Peers : client consultant</p>
+<div class="li">• **Peer client** :</div>
+<p>  - Name : `consultant`</p>
+<p>  - Public key : cl&#233; publique du client</p>
+<p>  - Allowed IPs : `10.10.10.2/32`</p>
+<p>  - Endpoint : optionnel en road-warrior (client derri&#232;re NAT)</p>
+<div class="li">• **Firewall** :</div>
+<p>  - WAN : autoriser UDP 51820 vers This Firewall</p>
+<p>  - WireGuard : autoriser trafic du tunnel vers LAN (ou r&#232;gle minimale vers 192.168.10.20)</p>
+<p>  - Activer WireGuard</p>
+<div class="sp"></div>
+<blockquote>**Point de vigilance** : OPNsense 26.x et 25.x ont des interfaces WireGuard diff&#233;rentes (plugin os-wireguard vs WireGuard kernel/Instances). Les libell&#233;s exacts doivent &#234;tre v&#233;rifi&#233;s sur l’image r&#233;elle. N’appliquez pas aveugl&#233;ment.</blockquote>
+<div class="sp"></div>
+<h3>4.4 Mod&#232;le client Ubuntu (`/etc/wireguard/wg0.conf`)</h3>
+<div class="sp"></div>
+<pre>
+[Interface]
+PrivateKey = &lt;CLIENT_PRIVATE_KEY&gt;
+Address = 10.10.10.2/24
+DNS = 192.168.10.1
+
+[Peer]
+PublicKey = &lt;SERVER_PUBLIC_KEY&gt;
+Endpoint = 192.168.100.1:51820
+AllowedIPs = 10.10.10.0/24, 192.168.10.0/24
+PersistentKeepalive = 25
+</pre>
+<div class="sp"></div>
+<p>Commandes d’installation (Ubuntu, &#224; confirmer selon image) :</p>
+<div class="sp"></div>
+<pre>
+sudo apt-get update
+sudo apt-get install -y wireguard wireguard-tools
+sudo cp wg0.conf /etc/wireguard/wg0.conf
+sudo chmod 600 /etc/wireguard/wg0.conf
+sudo wg-quick up wg0
+sudo wg show
+</pre>
+<div class="sp"></div>
+<blockquote>**Blocage possible** : l’image `linux-ubuntu-18.04-server` dans PNETLab peut ne pas avoir acc&#232;s Internet ni paquets WireGuard pr&#233;install&#233;s. Action n&#233;cessaire : confirmez si l’image a WireGuard/apt fonctionnel, ou fournissez un d&#233;p&#244;t local/image avec wireguard-tools. Je ne lance aucune installation sans votre autorisation explicite.</blockquote>
+<div class="sp"></div>
+<h2>5. Proc&#233;dure PNETLab (pas &#224; pas)</h2>
+<div class="sp"></div>
+<h3>Phase A - Pr&#233;paration non destructive (faite)</h3>
+<div class="li">• [x] Identifier le lab existant `WireGuard_OPNsense`.</div>
+<div class="li">• [x] Relever nœuds, images, consoles, interfaces, r&#233;seaux.</div>
+<div class="li">• [x] Cr&#233;er la documentation et les fichiers de configuration mod&#232;les dans le projet.</div>
+<div class="sp"></div>
+<h3>Phase B - V&#233;rifications &#224; faire dans PNETLab (n&#233;cessite action utilisateur)</h3>
+<p>1. **Ouvrir les consoles** de N1, N2, N3.</p>
+<p>2. **Relever l’adressage r&#233;el** :</p>
+<p>   - OPNsense N1 : `Interfaces &gt; Assignments`, IP LAN/WAN.</p>
+<p>   - N2/N3 : `ip a`, `ip route`.</p>
+<p>3. **Confirmer les identifiants** OPNsense (par d&#233;faut souvent `root/opnsense`, mais &#224; confirmer sur votre image). Ne me les transmettez pas dans un canal non s&#233;curis&#233; ; saisissez-les vous-m&#234;me si n&#233;cessaire.</p>
+<p>4. **Confirmer la connectivit&#233; de base** : N3 peut ping l’IP WAN de N1 ; N2 peut ping la passerelle LAN de N1.</p>
+<div class="sp"></div>
+<h3>Phase C - Configuration WireGuard (&#224; appliquer, non faite)</h3>
+<p>1. Sur N1 OPNsense, cr&#233;er instance/local WireGuard, g&#233;n&#233;rer/importer cl&#233;s.</p>
+<p>2. Ajouter le peer consultant avec `AllowedIPs 10.10.10.2/32`.</p>
+<p>3. Appliquer/activer WireGuard.</p>
+<p>4. Ajouter r&#232;gles firewall WAN (UDP 51820) et WireGuard/LAN selon politique.</p>
+<p>5. Sur N3, installer wireguard-tools si n&#233;cessaire (autorisation requise).</p>
+<p>6. D&#233;poser `/etc/wireguard/wg0.conf`, `wg-quick up wg0`.</p>
+<p>7. V&#233;rifier handshake et ping.</p>
+<div class="sp"></div>
+<h3>Phase D - Tests (&#224; ex&#233;cuter, non faits)</h3>
+<div class="sp"></div>
+<table>
+<tr><th>Test</th><th>Commande</th><th>R&#233;sultat attendu</th><th>Preuve &#224; collecter</th></tr>
+<tr><td>Service WireGuard OPNsense</td><td>GUI/`wg show` (si shell)</td><td>Interface wg active, port 51820</td><td>Capture/sortie</td></tr>
+<tr><td>Interface client</td><td>`sudo wg show` sur N3</td><td>Peer configur&#233;, endpoint N1</td><td>Sortie</td></tr>
+<tr><td>Handshake</td><td>`sudo wg show`</td><td>`latest handshake` r&#233;cent</td><td>Sortie</td></tr>
+<tr><td>Ping tunnel</td><td>`ping -c 4 10.10.10.1` depuis N3</td><td>R&#233;ponses</td><td>Sortie</td></tr>
+<tr><td>Ping LAN via tunnel</td><td>`ping -c 4 192.168.10.20` depuis N3</td><td>R&#233;ponses</td><td>Sortie</td></tr>
+<tr><td>Route</td><td>`ip route` sur N3</td><td>Routes vers 10.10.10.0/24, 192.168.10.0/24 via wg0</td><td>Sortie</td></tr>
+<tr><td>Compteurs</td><td>`sudo wg show` apr&#232;s ping</td><td>`transfer: received/sent` augmente</td><td>Sortie</td></tr>
+</table>
+<div class="sp"></div>
+<h2>6. Blocages actuels et actions n&#233;cessaires</h2>
+<div class="sp"></div>
+<table>
+<tr><th>Blocage</th><th>Impact</th><th>Action n&#233;cessaire de votre part</th></tr>
+<tr><td>Pas d’acc&#232;s console interactif VNC/telnet pilotable de mani&#232;re fiable pour saisie d’identifiants</td><td>Impossible d’appliquer/configurer dans les VMs</td><td>Ouvrez la console du nœud cibl&#233; dans PNETLab et autorisez-moi &#224; agir &#233;tape par &#233;tape, ou collez les commandes que je fournis</td></tr>
+<tr><td>Adressage LAN/WAN r&#233;el inconnu</td><td>Risque de mauvaise config IP</td><td>Relevez les IP r&#233;elles sur N1/N2/N3 et transmettez-les</td></tr>
+<tr><td>Identifiants OPNsense/Linux inconnus</td><td>Impossible de se connecter aux OS</td><td>Connectez-vous vous-m&#234;me ou indiquez-moi la proc&#233;dure d’acc&#232;s locale autoris&#233;e</td></tr>
+<tr><td>Disponibilit&#233; wireguard-tools sur Ubuntu 18.04</td><td>Installation client peut &#233;chouer</td><td>Confirmez acc&#232;s Internet/apt ou image pr&#233;-&#233;quip&#233;e ; autorisez installation si n&#233;cessaire</td></tr>
+<tr><td>Diff&#233;rences OPNsense 26.7/25.1 GUI</td><td>&#201;tapes GUI peuvent varier</td><td>Confirmez la version exacte visible dans OPNsense (`System &gt; Firmware` / dashboard)</td></tr>
+</table>
+<div class="sp"></div>
+<h2>7. Changements r&#233;ellement effectu&#233;s</h2>
+<div class="sp"></div>
+<h3>Effectu&#233;s</h3>
+<div class="li">• Lecture non destructive de la topologie PNETLab existante `WireGuard_OPNsense`.</div>
+<div class="li">• Cr&#233;ation du dossier `vpn-site-a-site/wireguard/` et des fichiers de documentation/configuration mod&#232;les (voir section 8).</div>
+<div class="sp"></div>
+<h3>Non effectu&#233;s</h3>
+<div class="li">• Aucune modification de topologie PNETLab.</div>
+<div class="li">• Aucun nœud d&#233;marr&#233;/arr&#234;t&#233;/configur&#233;.</div>
+<div class="li">• Aucune cl&#233; WireGuard g&#233;n&#233;r&#233;e sur les VMs.</div>
+<div class="li">• Aucun paquet install&#233;.</div>
+<div class="li">• Aucun test ping/handshake ex&#233;cut&#233;.</div>
+<div class="sp"></div>
+<h2>8. Fichiers cr&#233;&#233;s</h2>
+<div class="sp"></div>
+<div class="li">• `vpn-site-a-site/wireguard/WireGuard-OPNsense-PNETLab.md` (ce document)</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/opnsense-wireguard-notes.txt`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/poste-consultant-wg0.conf`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/srv-reporting-network.txt`</div>
+<div class="li">• `vpn-site-a-site/wireguard/configs/generate-keys.sh`</div>
+<div class="li">• `vpn-site-a-site/wireguard/WireGuard-OPNsense-PNETLab.docx` (si g&#233;n&#233;ration r&#233;ussie)</div>
+<div class="li">• `vpn-site-a-site/wireguard/WireGuard-OPNsense-PNETLab.pdf` (si g&#233;n&#233;ration r&#233;ussie)</div>
+<div class="sp"></div>
+<h2>9. Prochaine action demand&#233;e</h2>
+<div class="sp"></div>
+<p>Dites-moi simplement : **&#171; Console N1 ouverte &#187;** (ou N2/N3), et pr&#233;cisez ce que vous voyez (&#233;cran login, shell, GUI). Je vous donnerai alors **la prochaine commande/action unique** &#224; effectuer, puis vous me renverrez la sortie.</p>
+</body></html>

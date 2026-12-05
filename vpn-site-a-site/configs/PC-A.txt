@@ -1,0 +1,16 @@
+# PC-A - Virtual PC (VPCS) - Site A
+# Image PNETLab : Virtual PC (VPCS)
+
+## Paramètres
+- IP      : 192.168.10.10
+- Masque  : 255.255.255.0 (/24)
+- Gateway : 192.168.10.1
+
+## Commandes VPCS
+ip 192.168.10.10/24 192.168.10.1
+show ip
+save
+
+## Tests
+ping 192.168.10.1      # gateway locale
+ping 192.168.20.10     # PC-B via VPN (après config routeurs)

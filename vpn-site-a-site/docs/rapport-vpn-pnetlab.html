@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rapport VPN Site à Site IPsec - PNETLab</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; line-height: 1.45; font-size: 11pt; }
+    h1, h2, h3 { color: #0b3d62; margin-top: 1.2em; }
+    h1 { font-size: 24pt; margin-top: 0; border-bottom: 3px solid #0b3d62; padding-bottom: 8px; }
+    h2 { font-size: 15pt; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: 10pt; }
+    th, td { border: 1px solid #cfd8e3; padding: 6px 8px; vertical-align: top; text-align: left; }
+    th { background: #eaf2f8; }
+    pre { background: #f6f8fa; border: 1px solid #d0d7de; padding: 10px; font-size: 9pt; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+    code { font-family: Consolas, "Courier New", monospace; }
+    .meta { background: #f3f7fb; border-left: 4px solid #0b3d62; padding: 12px 14px; margin: 16px 0; }
+    .warn { background: #fff8e6; border-left: 4px solid #d97706; padding: 12px 14px; margin: 16px 0; }
+    .ok { background: #eefaf1; border-left: 4px solid #1f7a3d; padding: 12px 14px; margin: 16px 0; }
+    .small { font-size: 9.5pt; color: #444; }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <h1>Rapport de conception et mise en œuvre<br>VPN site à site IPsec avec PNETLab</h1>
+  <div class="meta">
+    <strong>Projet :</strong> QuickSend-LAN / livrable VPN site à site<br>
+    <strong>Date :</strong> 28/11/2026<br>
+    <strong>Statut :</strong> Conception adaptée aux images visibles — <strong>tests réels PNETLab non exécutés</strong>
+  </div>
+  <div class="warn">
+    <strong>Avertissement.</strong> Je n’ai pas accès direct à PNETLab et je ne connais pas les versions exactes des images. La sélection ci-dessous repose sur les noms d’images que vous avez fournis. Les configurations sont des exemples IOS-like adaptés au profil <strong>Cisco vIOS Router</strong> et doivent être validées sur votre environnement réel.
+  </div>
+
+  <h2>1. Équipements à ajouter dans PNETLab</h2>
+  <table>
+    <tr><th>Équipement</th><th>Image PNETLab</th><th>Qté</th><th>Nom</th><th>Rôle</th></tr>
+    <tr><td>Routeur VPN Site A</td><td>Cisco vIOS Router</td><td>1</td><td>R1-SITE-A</td><td>Passerelle LAN A, terminaison VPN</td></tr>
+    <tr><td>Routeur WAN</td><td>Cisco vIOS Router</td><td>1</td><td>ISP</td><td>Interconnexion WAN simulée</td></tr>
+    <tr><td>Routeur VPN Site B</td><td>Cisco vIOS Router</td><td>1</td><td>R2-SITE-B</td><td>Passerelle LAN B, terminaison VPN</td></tr>
+    <tr><td>Switch LAN</td><td>Cisco vIOS Switch</td><td>2</td><td>SW-A, SW-B</td><td>LAN local (optionnel)</td></tr>
+    <tr><td>Poste de test</td><td>Virtual PC (VPCS)</td><td>2</td><td>PC-A, PC-B</td><td>Tests de connectivité</td></tr>
+  </table>
+  <p class="small">Total recommandé : 7 nœuds. Les switches peuvent être omis (5 nœuds) si vous connectez directement les VPCS aux routeurs.</p>
+
+  <h2>2. Plan d’adressage</h2>
+  <table>
+    <tr><th>Équipement</th><th>Interface</th><th>IP</th><th>Masque</th><th>Passerelle</th><th>Rôle</th></tr>
+    <tr><td>PC-A</td><td>eth0</td><td>192.168.10.10</td><td>/24</td><td>192.168.10.1</td><td>Poste Site A</td></tr>
+    <tr><td>R1-SITE-A</td><td>Gi0/0</td><td>192.168.10.1</td><td>/24</td><td>-</td><td>LAN A</td></tr>
+    <tr><td>R1-SITE-A</td><td>Gi0/1</td><td>10.0.12.1</td><td>/30</td><td>10.0.12.2</td><td>WAN/VPN</td></tr>
+    <tr><td>ISP</td><td>Gi0/0</td><td>10.0.12.2</td><td>/30</td><td>-</td><td>Vers R1</td></tr>
+    <tr><td>ISP</td><td>Gi0/1</td><td>10.0.23.1</td><td>/30</td><td>-</td><td>Vers R2</td></tr>
+    <tr><td>R2-SITE-B</td><td>Gi0/1</td><td>10.0.23.2</td><td>/30</td><td>10.0.23.1</td><td>WAN/VPN</td></tr>
+    <tr><td>R2-SITE-B</td><td>Gi0/0</td><td>192.168.20.1</td><td>/24</td><td>-</td><td>LAN B</td></tr>
+    <tr><td>PC-B</td><td>eth0</td><td>192.168.20.10</td><td>/24</td><td>192.168.20.1</td><td>Poste Site B</td></tr>
+  </table>
+  <p class="small">Noms d’interfaces à confirmer avec <code>show ip interface brief</code> sur votre image vIOS.</p>
+
+  <div class="page-break"></div>
+  <h2>3. Configurations (extraits adaptés vIOS Router)</h2>
+  <h3>R1-SITE-A</h3>
+  <pre><code>hostname R1-SITE-A
+interface GigabitEthernet0/0
+ description LAN_SITE_A
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet0/1
+ description WAN_VERS_ISP
+ ip address 10.0.12.1 255.255.255.252
+ crypto map CMAP-SITEA
+ no shutdown
+ip route 0.0.0.0 0.0.0.0 10.0.12.2
+
+ip access-list extended VPN-INTERESTING-TRAFFIC
+ permit ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255
+
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+ lifetime 86400
+crypto isakmp key LabVPN2026! address 10.0.23.2
+
+crypto ipsec transform-set TS-SITEA esp-aes 256 esp-sha-hmac
+ mode tunnel
+crypto map CMAP-SITEA 10 ipsec-isakmp
+ set peer 10.0.23.2
+ set transform-set TS-SITEA
+ match address VPN-INTERESTING-TRAFFIC</code></pre>
+
+  <h3>R2-SITE-B</h3>
+  <pre><code>hostname R2-SITE-B
+interface GigabitEthernet0/0
+ description LAN_SITE_B
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet0/1
+ description WAN_VERS_ISP
+ ip address 10.0.23.2 255.255.255.252
+ crypto map CMAP-SITEB
+ no shutdown
+ip route 0.0.0.0 0.0.0.0 10.0.23.1
+
+ip access-list extended VPN-INTERESTING-TRAFFIC
+ permit ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
+
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+ lifetime 86400
+crypto isakmp key LabVPN2026! address 10.0.12.1
+
+crypto ipsec transform-set TS-SITEB esp-aes 256 esp-sha-hmac
+ mode tunnel
+crypto map CMAP-SITEB 10 ipsec-isakmp
+ set peer 10.0.12.1
+ set transform-set TS-SITEB
+ match address VPN-INTERESTING-TRAFFIC</code></pre>
+
+  <h3>ISP</h3>
+  <pre><code>hostname ISP
+interface GigabitEthernet0/0
+ ip address 10.0.12.2 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/1
+ ip address 10.0.23.1 255.255.255.252
+ no shutdown
+! Aucune route vers les LAN internes</code></pre>
+
+  <h3>VPCS</h3>
+  <pre><code>PC-A> ip 192.168.10.10/24 192.168.10.1
+PC-A> save
+PC-B> ip 192.168.20.10/24 192.168.20.1
+PC-B> save</code></pre>
+
+  <h2>4. Tests à exécuter dans PNETLab</h2>
+  <table>
+    <tr><th>Test</th><th>Commande</th><th>Résultat attendu</th></tr>
+    <tr><td>Interfaces</td><td><code>show ip interface brief</code></td><td>Interfaces up/up, IP correctes</td></tr>
+    <tr><td>WAN</td><td><code>ping 10.0.23.2 source 10.0.12.1</code></td><td>Succès</td></tr>
+    <tr><td>Déclenchement</td><td>PC-A: <code>ping 192.168.20.10 -c 5</code></td><td>Succès après négociation</td></tr>
+    <tr><td>IKE</td><td><code>show crypto isakmp sa</code></td><td>QM_IDLE/ACTIVE</td></tr>
+    <tr><td>IPsec</td><td><code>show crypto ipsec sa</code></td><td>encaps/decaps &gt; 0</td></tr>
+    <tr><td>Retour</td><td>PC-B: <code>ping 192.168.10.10 -c 5</code></td><td>Succès</td></tr>
+  </table>
+
+  <h2>5. Où placer les configs</h2>
+  <p>Les fichiers sont dans le projet : <code>vpn-site-a-site/configs/</code>. Dans PNETLab, ouvrez la console de chaque nœud, passez en <code>configure terminal</code>, collez la config adaptée, puis <code>write memory</code>. Pour VPCS, utilisez <code>ip ...</code> et <code>save</code>.</p>
+
+  <div class="ok">
+    <strong>À faire ensuite.</strong> Exécutez les tests, puis transmettez-moi les sorties de la checklist de <code>verification.md</code>. Je confirmerai le fonctionnement ou corrigerai la configuration selon votre image réelle.
+  </div>
+</body>
+</html>

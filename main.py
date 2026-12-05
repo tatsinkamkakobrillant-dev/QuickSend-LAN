@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Sur une machine où un autre QuickSend (ou un autre programme) occupe déjà
     # le port, on bascule sur un port voisin plutôt que de refuser de démarrer.
-    if args.mode in {"gui", "receive"}:
+    if args.mode == "receive":
         available_port = find_available_udp_port(args.port)
         if available_port != args.port:
             print(f"Port UDP {args.port} occupé, utilisation du port {available_port}.")
@@ -95,12 +95,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"Détail : {exc}"
             ) from exc
 
-        app = MainWindow(
-            receive_folder=args.folder,
-            database_path=args.db,
-            port=args.port,
-            device_name=args.name,
-        )
+        app = MainWindow()
         app.mainloop()
         return 0
 
