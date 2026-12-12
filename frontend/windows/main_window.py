@@ -14,6 +14,7 @@ from frontend.pages.devices_page import DevicesPage
 from frontend.pages.send_page import SendPage
 from frontend.pages.receive_page import ReceivePage
 from frontend.pages.history_page import HistoryPage
+from frontend.pages.shared_files_page import SharedFilesPage
 from frontend.pages.settings_page import SettingsPage
 from frontend.pages.about_page import AboutPage
 from frontend.services.app_state import AppState
@@ -84,6 +85,7 @@ class MainWindow(ctk.CTk):
             "Appareils": DevicesPage,
             "Envoyer un fichier": SendPage,
             "Recevoir un fichier": ReceivePage,
+            "Espace partagé": SharedFilesPage,
             "Historique": HistoryPage,
             "Paramètres": SettingsPage,
             "À propos": AboutPage,

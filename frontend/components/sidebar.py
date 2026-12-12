@@ -94,6 +94,7 @@ class Sidebar(ctk.CTkFrame):
             ("Appareils", "monitor"),
             ("Envoyer un fichier", "plane"),
             ("Recevoir un fichier", "download"),
+            ("Espace partagé", "files"),
             ("Historique", "clock"),
             ("Paramètres", "gear"),
             ("À propos", "info")

@@ -381,6 +381,8 @@ class HomePage(ctk.CTkFrame):
              "Accepter des fichiers entrants", "Recevoir un fichier"),
             ("monitor", "#4D2DC1", "Voir les appareils",
              "Découvrir les ordinateurs du LAN", "Appareils"),
+            ("files", "#087E8B", "Espace partagé",
+             "Déposer, rechercher et récupérer", "Espace partagé"),
             ("gear", "#F48F0C", "Paramètres",
              "Configurer l'application", "Paramètres"),
         ]

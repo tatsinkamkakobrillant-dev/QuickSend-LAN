@@ -1,14 +1,17 @@
 # QuickSend LAN
 
-Application Python de partage de fichiers sur un réseau local. Les fichiers sont
-transmis en **UDP** : chaque datagramme est accusé réception par le destinataire
-et renvoyé si l'accusement n'arrive pas, ce qui garantit une copie intacte même
-si UDP ne garantit rien par lui-même.
+Application Python de partage de fichiers sur un réseau local. QuickSend propose
+des transferts directs en **UDP** et un espace partagé centralisé : les fichiers
+déposés dans cet espace sont stockés sur le serveur, consultables par les autres
+appareils du LAN et conservés pendant 30 jours.
 
 ## Démarrage rapide (nouveau collaborateur)
 
 **Windows :** double-cliquez sur `run.bat`. Le script vérifie Python, installe les
 dépendances si besoin et lance l'application.
+
+Pour héberger l’espace partagé sur un PC Windows du réseau, démarrez aussi
+`run-server.bat` sur ce PC.
 
 **Linux / macOS :**
 
@@ -57,6 +60,7 @@ une interface graphique simple ou en ligne de commande.
 - Gestion des noms de fichiers en doublon (`rapport (1).pdf`, etc.).
 - Barre de progression et validation de la taille des fichiers reçus.
 - Historique des transferts dans `quicksend.db` (SQLite).
+- Dépôt central sur un PC du LAN : recherche, téléchargement et expiration automatique après 30 jours.
 - Interface graphique CustomTkinter et mode ligne de commande.
 
 ## 4. Technologies utilisées
@@ -72,10 +76,11 @@ une interface graphique simple ou en ligne de commande.
 
 ## 5. Architecture
 
-QuickSend LAN adopte une architecture client-serveur décentralisée : chaque
-ordinateur exécute un récepteur UDP et peut envoyer des fichiers à un autre
-appareil. Les transferts utilisent un port de travail dédié par session afin de
-permettre plusieurs envois simultanés.
+Les transferts directs restent décentralisés : chaque ordinateur exécute un
+récepteur UDP et peut envoyer des fichiers à un autre appareil. L’espace partagé
+utilise en complément un serveur HTTP central sur le LAN. Celui-ci conserve les
+octets sur disque et les métadonnées (nom, taille, dates d’ajout et d’expiration)
+dans une base SQLite.
 
 ## 6. Installation
 
@@ -87,6 +92,35 @@ Aucune dépendance n'est nécessaire pour le mode ligne de commande ; la seule
 dépendance (`customtkinter`) sert à l'interface graphique.
 
 ## 7. Utilisation
+
+### Démarrer le serveur de fichiers partagé
+
+Sur le PC qui hébergera les fichiers, lancez :
+
+```powershell
+python main.py --mode server
+```
+
+Sous Windows, `run-server.bat` lance la même commande. Le serveur stocke les
+fichiers et sa base SQLite dans `~/QuickSend-Shared` par défaut, écoute sur le
+port TCP 8765 et supprime automatiquement les fichiers après 30 jours. Chaque
+fichier peut peser jusqu’à 2 Gio. Pour changer le dossier, le port ou la durée :
+
+```powershell
+python main.py --mode server --server-port 8765 --storage-dir "D:\QuickSend-Shared" --retention-days 30
+```
+
+Autorisez le port TCP 8765 dans le pare-feu Windows uniquement sur les réseaux
+privés. L’accès ne demande pas de compte : tous les appareils autorisés sur le
+LAN peuvent déposer, rechercher et télécharger des fichiers. N’exposez pas ce
+port sur Internet et utilisez uniquement un réseau de confiance.
+
+Dans l’application des autres PC, ouvrez **Espace partagé**, remplacez l’adresse
+par celle affichée sur le PC serveur (par exemple `http://192.168.1.10:8765`),
+puis actualisez. Le dépôt central est distinct des transferts UDP directs. Les
+fichiers transférés avant l’installation du serveur ne sont pas importés
+automatiquement : déposez-les manuellement pour les rendre disponibles dans
+l’espace partagé.
 
 ### Interface graphique
 
@@ -160,7 +194,9 @@ python -m unittest discover -s tests -v
 
 Ils couvrent les petits et gros fichiers binaires, le fichier vide, les doublons
 de noms, la découverte d'appareils, la progression, les transferts simultanés et
-la retransmission après perte d'un datagramme.
+la retransmission après perte d'un datagramme. Le dépôt partagé est testé pour
+le dépôt, la recherche, le téléchargement, la persistance SQLite et la purge
+des fichiers expirés.
 
 ## 10. Organisation de l'équipe
 

@@ -13,6 +13,11 @@ from feature.transfer_service import (
     find_available_udp_port,
     get_local_ip,
 )
+from feature.shared_repository import (
+    MAX_UPLOAD_BYTES,
+    SharedRepository,
+    create_repository_server,
+)
 
 BASE_DIR = (
     Path(sys.executable).resolve().parent
@@ -21,6 +26,7 @@ BASE_DIR = (
 )
 DEFAULT_FOLDER = Path.home() / "Downloads" / "QuickSend"
 DEFAULT_DATABASE = BASE_DIR / "quicksend.db"
+DEFAULT_SHARED_STORAGE = Path.home() / "QuickSend-Shared"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("gui", "receive", "send", "discover"),
+        choices=("gui", "receive", "send", "discover", "server"),
         default="gui",
         help="mode de fonctionnement (défaut : gui)",
     )
@@ -57,6 +63,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=2.0,
         help="durée de la recherche d'appareils en secondes",
     )
+    parser.add_argument(
+        "--server-host",
+        default="0.0.0.0",
+        help="adresse d'écoute du dépôt partagé (défaut : toutes les interfaces)",
+    )
+    parser.add_argument(
+        "--server-port",
+        type=int,
+        default=8765,
+        help="port HTTP du dépôt partagé (défaut : 8765)",
+    )
+    parser.add_argument(
+        "--storage-dir",
+        default=str(DEFAULT_SHARED_STORAGE),
+        help="dossier des fichiers et de la base du dépôt partagé",
+    )
+    parser.add_argument(
+        "--retention-days",
+        type=int,
+        default=30,
+        help="durée de conservation des fichiers du dépôt (défaut : 30 jours)",
+    )
     return parser
 
 
@@ -76,6 +104,32 @@ def _print_progress(sent: int, total: int) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.mode == "server":
+        repository = SharedRepository(
+            args.storage_dir,
+            retention_days=args.retention_days,
+            max_upload_bytes=MAX_UPLOAD_BYTES,
+        )
+        server = create_repository_server(
+            args.server_host,
+            args.server_port,
+            repository,
+        )
+        host, port = server.address
+        display_host = get_local_ip() if host == "0.0.0.0" else host
+        print(
+            f"Dépôt QuickSend disponible sur http://{display_host}:{port}\n"
+            f"Fichiers et base SQLite : {repository.storage_dir}\n"
+            f"Conservation : {args.retention_days} jours\n"
+            f"Taille maximale par fichier : {MAX_UPLOAD_BYTES} octets\n"
+            "Appuyez sur Ctrl+C pour arrêter."
+        )
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nArrêt du dépôt partagé.")
+        return 0
 
     # Sur une machine où un autre QuickSend (ou un autre programme) occupe déjà
     # le port, on bascule sur un port voisin plutôt que de refuser de démarrer.
