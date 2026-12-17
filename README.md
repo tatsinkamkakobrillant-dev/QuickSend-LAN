@@ -60,6 +60,8 @@ une interface graphique simple ou en ligne de commande.
 - Gestion des noms de fichiers en doublon (`rapport (1).pdf`, etc.).
 - Barre de progression et validation de la taille des fichiers reçus.
 - Historique des transferts dans `quicksend.db` (SQLite).
+- La même base est utilisée par l'interface et la ligne de commande : à la
+  racine du projet, ou à côté de l'exécutable en version compilée.
 - Dépôt central sur un PC du LAN : recherche, téléchargement et expiration automatique après 30 jours.
 - Interface graphique CustomTkinter et mode ligne de commande.
 
@@ -76,11 +78,16 @@ une interface graphique simple ou en ligne de commande.
 
 ## 5. Architecture
 
-Les transferts directs restent décentralisés : chaque ordinateur exécute un
-récepteur UDP et peut envoyer des fichiers à un autre appareil. L’espace partagé
-utilise en complément un serveur HTTP central sur le LAN. Celui-ci conserve les
-octets sur disque et les métadonnées (nom, taille, dates d’ajout et d’expiration)
-dans une base SQLite.
+Par défaut, les fichiers sont envoyés au serveur central en HTTP sur TCP. Le
+serveur conserve les octets sur disque et les métadonnées (nom, taille, dates
+d’ajout et d’expiration) dans SQLite; les autres utilisateurs du LAN peuvent
+ensuite les rechercher et les télécharger. Un mode privé UDP reste disponible
+pour envoyer directement un fichier à un appareil QuickSend sans l’archiver.
+
+Il existe deux bases SQLite distinctes : `quicksend.db` conserve l’historique
+local des transferts de l’application; `repository.sqlite3`, dans le stockage du
+serveur, indexe les fichiers de l’espace partagé. Les octets de ces derniers
+sont conservés séparément dans le sous-dossier `files`.
 
 ## 6. Installation
 
@@ -88,8 +95,9 @@ dans une base SQLite.
 python -m pip install -r requirements.txt
 ```
 
-Aucune dépendance n'est nécessaire pour le mode ligne de commande ; la seule
-dépendance (`customtkinter`) sert à l'interface graphique.
+Aucune dépendance externe n'est nécessaire pour le serveur ou le mode ligne de
+commande. CustomTkinter et Pillow sont installés avec `requirements.txt` pour
+l'interface graphique.
 
 ## 7. Utilisation
 
@@ -104,23 +112,76 @@ python main.py --mode server
 Sous Windows, `run-server.bat` lance la même commande. Le serveur stocke les
 fichiers et sa base SQLite dans `~/QuickSend-Shared` par défaut, écoute sur le
 port TCP 8765 et supprime automatiquement les fichiers après 30 jours. Chaque
-fichier peut peser jusqu’à 2 Gio. Pour changer le dossier, le port ou la durée :
+fichier peut peser jusqu’à 2 Gio. Une sauvegarde complète est créée au démarrage
+puis toutes les 24 heures dans `~/QuickSend-Backups`; les 7 dernières copies
+sont conservées. Pour changer les dossiers, le port ou la durée :
 
 ```powershell
-python main.py --mode server --server-port 8765 --storage-dir "D:\QuickSend-Shared" --retention-days 30
+python main.py --mode server --server-port 8765 --storage-dir "D:\QuickSend-Shared" --backup-dir "C:\QuickSend-Backups" --retention-days 30
 ```
+
+Le dossier de sauvegarde doit être distinct du stockage principal. Par défaut,
+les deux dossiers sont sur le même disque C: : cela aide en cas de suppression
+accidentelle, mais ne protège pas contre une panne de ce disque.
+
+Pour placer les sauvegardes sur un autre disque, connectez-le avant de démarrer
+le serveur et indiquez son dossier, par exemple :
+
+```powershell
+python main.py --mode server --backup-dir "E:\QuickSend-Backups"
+```
+
+Le dossier de stockage principal reste `~/QuickSend-Shared`; seul celui des
+sauvegardes change. Gardez le disque externe disponible pendant l’exécution du
+serveur.
+
+Pour restaurer une sauvegarde, arrêtez le serveur et choisissez une destination
+absente ou vide. Repérez le nom d’un snapshot avec
+`Get-ChildItem "$env:USERPROFILE\QuickSend-Backups"` :
+
+```powershell
+python main.py --mode server --storage-dir "C:\QuickSend-Restored" --restore-backup "$env:USERPROFILE\QuickSend-Backups\backup-YYYYMMDDTHHMMSSffffffZ"
+```
+
+Le serveur vérifie l’intégrité SQLite et la présence de chaque fichier avant la
+restauration. Il crée ensuite une nouvelle sauvegarde avant d’accepter les clients.
+Les fichiers utilisent des liens physiques dans les snapshots lorsque le système
+de fichiers le permet; sinon, des copies complètes sont faites.
 
 Autorisez le port TCP 8765 dans le pare-feu Windows uniquement sur les réseaux
 privés. L’accès ne demande pas de compte : tous les appareils autorisés sur le
-LAN peuvent déposer, rechercher et télécharger des fichiers. N’exposez pas ce
-port sur Internet et utilisez uniquement un réseau de confiance.
+LAN peuvent déposer, rechercher et télécharger des fichiers. Le serveur HTTP
+n’effectue pas de chiffrement TLS. N’exposez pas ce port sur Internet et
+utilisez uniquement un réseau de confiance.
 
-Dans l’application des autres PC, ouvrez **Espace partagé**, remplacez l’adresse
-par celle affichée sur le PC serveur (par exemple `http://192.168.1.10:8765`),
-puis actualisez. Le dépôt central est distinct des transferts UDP directs. Les
-fichiers transférés avant l’installation du serveur ne sont pas importés
-automatiquement : déposez-les manuellement pour les rendre disponibles dans
-l’espace partagé.
+Dans l’application des autres PC, configurez l’adresse du serveur (par exemple
+`http://192.168.1.10:8765`) dans **Espace partagé** ou dans la page **Envoyer**.
+La page **Envoyer** dépose les fichiers directement au serveur TCP par défaut;
+les autres utilisateurs les retrouvent ensuite dans **Espace partagé**.
+Désactivez **Utiliser le serveur TCP** pour afficher les destinataires et faire
+un transfert privé UDP, non conservé sur le serveur. Les fichiers transférés
+avant cette intégration ne sont pas importés automatiquement.
+
+Pour une description détaillée des parcours, des bases de données, des
+sauvegardes et du test à effectuer entre deux ordinateurs, consultez
+[le guide du comportement de l’application](docs/COMPORTEMENT_APPLICATION.md).
+
+### Vérification sur deux ordinateurs
+
+Les tests automatisés valident le serveur localement, mais ne remplacent pas un
+essai avec deux appareils physiques. Pour le vérifier :
+
+1. Démarrez le serveur sur le premier PC et notez l’adresse `http://IP:8765`
+   affichée dans sa console.
+2. Autorisez le port TCP 8765 sur le profil privé du pare-feu du PC serveur et
+   vérifiez que les deux appareils sont sur le même réseau.
+3. Sur le second PC, ouvrez **Espace partagé**, saisissez l’adresse, puis cliquez
+   sur **Actualiser**.
+4. Déposez un fichier de test non sensible depuis **Envoyer** ou **Espace
+   partagé**.
+5. Recherchez-le et téléchargez-le depuis l’autre PC.
+6. Redémarrez le serveur, actualisez l’espace partagé et vérifiez que le fichier
+   est toujours présent.
 
 ### Interface graphique
 
@@ -128,9 +189,9 @@ l’espace partagé.
 python main.py
 ```
 
-Le récepteur UDP démarre automatiquement sur le port 5000. Les onglets permettent
-de rechercher des appareils, choisir un fichier, l'envoyer et consulter
-l'historique. Le dossier de réception par défaut est `~/Downloads/QuickSend`.
+Le récepteur UDP démarre automatiquement sur le port 5000 pour le mode privé.
+La sauvegarde centrale requiert que le serveur TCP soit démarré et joignable
+sur le LAN.
 
 ⚠️ L'onglet **Appareils** affiche toutes les machines joignables du WiFi. Celles
 marquées « Prêt à recevoir » exécutent QuickSend : ce sont les seules auxquelles
@@ -194,9 +255,11 @@ python -m unittest discover -s tests -v
 
 Ils couvrent les petits et gros fichiers binaires, le fichier vide, les doublons
 de noms, la découverte d'appareils, la progression, les transferts simultanés et
-la retransmission après perte d'un datagramme. Le dépôt partagé est testé pour
-le dépôt, la recherche, le téléchargement, la persistance SQLite et la purge
-des fichiers expirés.
+la retransmission après perte d'un datagramme. Le dépôt partagé est testé pour le
+dépôt TCP, la recherche, le téléchargement, la persistance SQLite, les sauvegardes
+planifiées, la restauration et la purge des fichiers expirés. Ces tests utilisent
+la boucle locale; ils ne vérifient pas le pare-feu ni la connectivité Wi-Fi entre
+deux ordinateurs.
 
 ## 10. Organisation de l'équipe
 
@@ -220,7 +283,10 @@ via des pull requests.
 
 ## 12. État du projet
 
-Projet académique : backend UDP, interface graphique et historique fonctionnels.
+Projet académique : dépôt central HTTP/TCP avec recherche, sauvegarde et
+restauration locales; transfert privé UDP facultatif et historique SQLite. Le
+test réel sur deux appareils et la vérification d’une sauvegarde hors du disque
+principal restent à effectuer sur l’installation cible.
 
 ## 13. Environnement de développement
 
